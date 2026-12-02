@@ -42,7 +42,7 @@
 - **Live volume** — changes when you swipe on an earbud, and can be set from the app.
 - **Finds your earbuds automatically**, even if you renamed them.
 - **Liquid Glass** interface on iOS 26, frosted-material fallback on iOS 16–18.
-- **11 languages**, following your phone's language: English, Slovak, Czech, German, Spanish, French, Italian, Polish, Portuguese, Korean, Japanese.
+- **12 languages**, following your phone's language: English, Slovak, Czech, German, Spanish, French, Italian, Polish, Portuguese, Russian, Korean, Japanese.
 
 ## How it works
 

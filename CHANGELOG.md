@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.0
+
+- **Russian** – the app, widgets, Shortcuts and the Bluetooth prompt. Translation from the [Pinna-Buds-FE](https://github.com/Bilazzzz/Pinna-Buds-FE) fork by Bilazzzz, thanks!
+- *Reconnect* and the automatic retry wait until iOS has really dropped the old connection before connecting again, so a late disconnect can no longer cancel the new attempt (idea from the same fork).
+
 ## 1.11.0
 
 - **Test earbuds** under *Device → Diagnostics*: try every feature of your model, mark what works and send the results to GitHub. Models confirmed this way can be marked as verified.

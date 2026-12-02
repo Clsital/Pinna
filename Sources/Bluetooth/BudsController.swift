@@ -124,6 +124,9 @@ final class BudsController: NSObject, ObservableObject {
     private let connectOptions: [String: Any] = [:]
     /// After a failed attempt, wait a moment instead of retrying in a tight loop.
     private var retryNotBefore = Date.distantPast
+    /// Cancelled on purpose; `didDisconnect` connects it again. Connecting before
+    /// that callback lets the late disconnect cancel the new attempt (idea from the Pinna-Buds-FE fork).
+    private var restartAfterCancellation: UUID?
 
     override init() {
         super.init()
@@ -182,17 +185,28 @@ final class BudsController: NSObject, ObservableObject {
     // MARK: - Connection
 
     func reconnect() {
-        if let p = peripheral { central.cancelPeripheralConnection(p) }
+        if let p = peripheral, p.state != .disconnected, restartAfterCancellation == nil {
+            note("Reconnecting (requested)")
+            cancelForRestart(p)
+            return
+        }
         peripheral = nil; rx = nil
         state = .searching
         resume()
+    }
+
+    private func cancelForRestart(_ p: CBPeripheral) {
+        restartAfterCancellation = p.identifier
+        state = .connecting
+        connectIssued = Date()
+        central.cancelPeripheralConnection(p)
     }
 
     /// Forget the remembered buds (e.g. when switching to another pair).
     func forget() {
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         cancelAlternates()
-        peripheral = nil; rx = nil; token = nil; knownID = nil; knownIDs = []
+        peripheral = nil; rx = nil; token = nil; knownID = nil; knownIDs = []; restartAfterCancellation = nil
         UserDefaults.standard.removeObject(forKey: "pinna.peripherals")
         for key in ["pinna.adv.token", "pinna.peripheral", "pinna.name", "pinna.model"] { UserDefaults.standard.removeObject(forKey: key) }
         deviceName = nil; modelNumber = nil; model = .unknown; firmware = nil; volume = nil
@@ -243,6 +257,11 @@ final class BudsController: NSObject, ObservableObject {
                   UIApplication.shared.applicationState == .active else { return }
             if self.peripheral == nil {
                 self.findConnectedBuds()
+            } else if let p = self.peripheral, self.restartAfterCancellation == p.identifier, p.state == .disconnected,
+                      let issued = self.connectIssued, Date().timeIntervalSince(issued) > 10 {
+                // The disconnect callback never came: connect without it.
+                self.restartAfterCancellation = nil
+                self.connect(p)
             } else if self.state == .connecting, self.peripheral?.state != .connected,
                       let issued = self.connectIssued, Date().timeIntervalSince(issued) > 150 {
                 // After Bluetooth is toggled or the case is reopened a pending
@@ -308,11 +327,14 @@ final class BudsController: NSObject, ObservableObject {
     /// Cancel the pending attempt and start a new one on a fresh handle.
     private func reissueConnect(reason: String) {
         guard central.state == .poweredOn, state != .ready, Date() >= retryNotBefore,
-              peripheral?.state != .connected,
+              peripheral?.state != .connected, restartAfterCancellation == nil,
               let id = knownID ?? peripheral?.identifier else { return }
         if let issued = connectIssued, Date().timeIntervalSince(issued) < 5 { return }
         note("Reconnecting (\(reason))")
-        if let old = peripheral { central.cancelPeripheralConnection(old) }
+        if let old = peripheral, old.state != .disconnected {
+            cancelForRestart(old)
+            return
+        }
         let fresh = central.retrieveConnectedPeripherals(withServices: [Self.dataPathService, Self.batteryService])
             .first(where: { $0.identifier == id }) ?? central.retrievePeripherals(withIdentifiers: [id]).first
         guard let p = fresh else { return }
@@ -354,8 +376,12 @@ final class BudsController: NSObject, ObservableObject {
     private func connect(_ p: CBPeripheral) {
         guard Date() >= retryNotBefore else { return }
         // A second connect to the same buds would cancel the pending one.
-        if let current = peripheral, current.identifier == p.identifier, state == .connecting || state == .ready { return }
-        if let old = peripheral, old.identifier != p.identifier { central.cancelPeripheralConnection(old) }
+        if let current = peripheral, current.identifier == p.identifier, state == .connecting || state == .ready,
+           current.state != .disconnected { return }
+        if let old = peripheral, old.identifier != p.identifier {
+            central.cancelPeripheralConnection(old)
+            restartAfterCancellation = nil
+        }
         peripheral = p
         p.delegate = self
         state = .connecting
@@ -516,6 +542,7 @@ extension BudsController: CBCentralManagerDelegate {
         peripheral = p
         p.delegate = self
         connectIssued = nil
+        restartAfterCancellation = nil
         knownID = p.identifier
         watchConnectionEvents()
         UserDefaults.standard.set(p.identifier.uuidString, forKey: "pinna.peripheral")
@@ -547,6 +574,8 @@ extension BudsController: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         guard p.identifier == peripheral?.identifier else { return }
+        // A restart we asked for falls through to the reconnect below.
+        if restartAfterCancellation == p.identifier { restartAfterCancellation = nil }
         note("Disconnected \(tag(p))\(error.map { ": \($0.localizedDescription)" } ?? "")")
         rx = nil; volumeControl = nil; volume = nil; merge.clear(.gatt)
         publishBattery()
