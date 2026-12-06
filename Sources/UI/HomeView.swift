@@ -142,7 +142,7 @@ private struct HeaderView: View {
         switch buds.state {
         case .ready: return buds.model == .unknown ? L("Connected") : buds.model.name
         case .connecting: return L("Connecting…")
-        case .searching: return L("Looking for earbuds…")
+        case .searching: return buds.waitingForPick ? L("Earbuds are not connected") : L("Looking for earbuds…")
         case .noControlPath: return L("Battery only")
         case .bluetoothOff: return L("Bluetooth is off")
         case .unauthorized: return L("No Bluetooth access")

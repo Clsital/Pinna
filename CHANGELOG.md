@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.12.1
+
+- **Forget earbuds really disconnects.** Pinna used to pick up the earbuds connected to the iPhone straight away, so it looked as if nothing happened. Now it stays at *Earbuds are not connected* until you choose earbuds, tap *Reconnect* or restart the app.
+- Choosing **another pair** starts clean: the battery, broadcast key, identities and battery history of the previous pair are dropped, so the battery shown can't come from the old pair or other Samsung buds nearby.
+- Late replies from a dropped connection attempt are ignored, so settings can't go to the wrong connection; a connection without the data channel is closed when a better one wins.
+
+Fixes from the [Pinna_fe](https://github.com/l1vef4stdieyoung/Pinna_fe) fork by l1vef4stdieyoung, thanks!
+
 ## 1.12.0
 
 - **Russian** – the app, widgets, Shortcuts and the Bluetooth prompt. Translation from the [Pinna-Buds-FE](https://github.com/Bilazzzz/Pinna-Buds-FE) fork by Bilazzzz, thanks!
