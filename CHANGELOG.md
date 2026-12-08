@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.2
+
+- While *Choose your earbuds* is open, *Device → Diagnostics → Log* lists every Samsung broadcast and every device connected to the iPhone, so earbuds missing from the list (e.g. Galaxy Buds3 FE, issue #5) can be tracked down.
+
 ## 1.12.1
 
 - **Forget earbuds really disconnects.** Pinna used to pick up the earbuds connected to the iPhone straight away, so it looked as if nothing happened. Now it stays at *Earbuds are not connected* until you choose earbuds, tap *Reconnect* or restart the app.

@@ -130,6 +130,8 @@ final class BudsController: NSObject, ObservableObject {
     /// Off after *Forget* until earbuds are picked or *Reconnect* is tapped; before, the
     /// app grabbed the buds connected to the iPhone straight back (idea from the Pinna_fe fork).
     private var autoConnect = true
+    /// Devices already described in the log while the picker was open.
+    private var pickerLogged: Set<UUID> = []
     /// Forgotten and nothing picked yet.
     var waitingForPick: Bool { !autoConnect && knownID == nil && peripheral == nil }
 
@@ -259,7 +261,17 @@ final class BudsController: NSObject, ObservableObject {
         startScan()
         for p in central.retrieveConnectedPeripherals(withServices: [Self.dataPathService, Self.batteryService]) {
             upsertNearby(id: p.identifier, name: p.name ?? L("Unnamed"), rssi: 0, connected: true)
+            notePicker(p, "connected to the iPhone")
         }
+    }
+
+    /// Logs each device once while the picker is open, so a log shows why earbuds
+    /// are missing from the list (Buds3 FE, issue #5; idea from the Pinna_fe fork).
+    private func notePicker(_ p: CBPeripheral, _ text: String) {
+        guard !pickerLogged.contains(p.identifier) else { return }
+        if pickerLogged.count > 200 { pickerLogged.removeAll() }   // rotating private addresses
+        pickerLogged.insert(p.identifier)
+        note("Picker: \(tag(p)) \(text)")
     }
 
     var logText: String {
@@ -514,6 +526,11 @@ extension BudsController: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didDiscover p: CBPeripheral, advertisementData a: [String: Any], rssi: NSNumber) {
         let manufacturer = a[CBAdvertisementDataManufacturerDataKey] as? Data
         let connectable = (a[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue ?? false
+        if trackNearby, let m = manufacturer, m.starts(with: [0x75, 0x00]) {
+            // Samsung broadcasts, listed or not: buds playing over Bluetooth Classic may only send these.
+            let name = (a[CBAdvertisementDataLocalNameKey] as? String) ?? p.name ?? "none"
+            notePicker(p, "Samsung broadcast, connectable \(connectable), name \(name), rssi \(rssi.intValue), data \(BudsFrame.hex(m.prefix(20)))")
+        }
         if connectable, let name = (a[CBAdvertisementDataLocalNameKey] as? String) ?? p.name, !name.isEmpty {
             // Renamed buds still advertise Samsung (0x0075) or Swift Pair (0x0006, 03) data.
             let m = [UInt8](manufacturer ?? Data())
